@@ -50,8 +50,8 @@ screen, unzoomed, with the paper at full resolution.
 - `size`: diameter in CSS pixels **on screen**. Zoomed in with `setView`, the same size paints a finer
   line on the paper (at scale 4 a 6px brush is 1.5px on the unzoomed stamp).
 - `wet`: `true` = water brush. It lays a lot of clean water (`water` is ignored) that re-dissolves most
-  of the dried paint under it. The water spreads out well past the brush, dissolving the dried paint it
-  reaches too, so colours run together and mix. It adds no pigment. Paint its water reaches dries soft,
+  of the dried paint under it. The water spreads out well past the brush and into any wet paint it touches,
+  dissolving the dried paint under everything it reaches, so colours run together and mix as one. It adds no pigment. Paint its water reaches dries soft,
   with no dark rim. The water brush's marks aren't saved or undone, so paint loaded or undone while still
   wet dries with a normal rim.
 - `taper`: length of the thin start/end, in brush widths (0 = none).

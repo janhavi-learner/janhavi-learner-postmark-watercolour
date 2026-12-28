@@ -154,13 +154,6 @@ void main() {
     float soak = absorbency(v_uv);
     pigment = pigmentIn * soak;
     state = 1.0 + bledIn * soak - u_evaporate;
-    if (state > DRY_LINE && calmNext > 0.0) {
-      // The water brush's water soaks into dried paint: it dissolves it again, like under the
-      // brush, so the paint it spreads over mixes in instead of piling up on top (no dark band).
-      vec3 lifted = texelFetch(u_dry, p, 0).rgb * u_calmLift * calmNext;
-      pigment += lifted;
-      outDeposit = vec4(-lifted, 0.0); // taken off the dry layer
-    }
     if (state <= DRY_LINE) {
       // Only a trace arrived and it dried at once: keep the trace of pigment, but the paper
       // stays as it was. Marking it damp would make the puddle look wider than its wet part
@@ -172,6 +165,13 @@ void main() {
   }
 
   if (state > DRY_LINE) {
+    // Where the water brush's water first arrives (spreading onto dry paper, or flowing into
+    // paint that is already wet), it dissolves the dried paint underneath, as it does under the
+    // brush. Everything it touches then mixes as one: no dried colour is left behind under part
+    // of the puddle while the rest flows away (that drew pale outlines and dark centres).
+    vec3 lifted = texelFetch(u_dry, p, 0).rgb * u_calmLift * max(calmNext - calmHere, 0.0);
+    pigment += lifted;
+    outDeposit = vec4(-lifted, 0.0); // taken off the dry layer
     outWet = vec4(pigment, state);
     outCalm = vec4(calmNext);
   } else {
