@@ -11,7 +11,7 @@ engine.setBrush({ color: '#5f7d9c', water: 0.3, size: 32, wet: false, taper: 1.5
 
 ## Requirements
 
-- Built with Vite: shaders are imported with `?raw` and the paper scan as `../paper.jpg`.
+- Built with Vite: shaders are imported with `?raw`.
 - `tweakpane` must be installed in the app, but it is only downloaded when `tune: true`
   (dynamic `import()`), so it is not part of the first load.
 - WebGL2 with float render targets (`EXT_color_buffer_float`). `createEngine` rejects if missing.
@@ -40,7 +40,7 @@ engine.setBrush({ color: '#5f7d9c', water: 0.3, size: 32, wet: false, taper: 1.5
 
 Draw the finished painting at the stored resolution with `drawPreview` on a 1200 × 1500 2D canvas
 (after `finishDrying`, since wet paint is shown slightly darker). It uses the same drawing as the
-screen, unzoomed, with the paper at full resolution.
+screen, unzoomed.
 
 ### Brush
 

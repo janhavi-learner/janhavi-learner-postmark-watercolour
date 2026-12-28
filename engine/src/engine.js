@@ -10,15 +10,13 @@
 // The app sizes the canvas with CSS. The canvas's shape when the engine starts is the shape
 // of the painting (Postmark's stamp is 4:5); later resizes should keep that shape.
 import {
-  createContext, createProgram, loadImage, createImageTexture, drawFullscreen,
+  createContext, createProgram, drawFullscreen,
   requireFloatTargets, createTarget, createMultiTarget, createMipTarget, createByteTarget,
   createMaskTarget, clearTarget, copyRect,
 } from './gl.js';
 import { setErrorHandler } from './errors.js';
 import { createBrushInput } from './brush.js';
-import { preparePaper } from './paper.js';
 import SaveWorker from './save-worker.js?worker&inline';
-import paperUrl from '../paper.jpg';
 import fullscreenVert from './shaders/fullscreen.vert?raw';
 import compositeFrag from './shaders/composite.frag?raw';
 import stampVert from './shaders/stamp.vert?raw';
@@ -67,6 +65,8 @@ const FAST_STEPS_PER_FRAME = 6;
 const WATER_LIFT = 0.9;
 // Where the water brush's water goes (and any wet paint it reaches), paint dries without a rim:
 // the brush is marked in a mask that the wet simulation carries along with the water.
+// Plain paper, no texture: a warm off-white (sRGB 0..1).
+const PAPER_COLOR = [0.916, 0.902, 0.873];
 // Wet paper looks slightly darker than dry; this is how much (also shows where clear water is).
 const WET_DARKEN = 0.06;
 // After a pixel dries it stays "damp" for this fraction of the drying time.
@@ -90,13 +90,11 @@ const TUNING_DEFAULTS = {
   pressure: 0.07,      // how much faster strokes get thinner (0 = no effect)
   darkPace: 4,         // how fast deep glazes head toward black; they never reach it
   unevenness: 0.32,    // how blotchy a flat wash is (new strokes)
-  granulation: 0.49,   // how strongly pigment settles into paper dips and clumps as it dries
+  granulation: 0.49,   // how strongly pigment settles into specks and clumps as it dries
   dryingTime: 24,      // seconds a stroke stays wet (at the default water amount)
   spread: 0.65,        // how fast colours blend inside wet paint and bleed into dry paper
   edgeStrength: 2.3,   // how much darker the drying rim is
   edgeWidth: 20,       // how far the rim reaches into the puddle, CSS px
-  grainSize: 0.37,     // 1 = one copy of the paper scan across the canvas, smaller = finer grain
-  grainContrast: 0.6,  // paper grain depth
 };
 
 // Color picker hex -> how much light one stroke absorbs per channel.
@@ -191,16 +189,6 @@ export async function createEngine(canvas, { tune = false, onError } = {}) {
   resize();
   const layoutW = canvas.clientWidth;           // CSS width when the engine started
   const aspect = layoutW / canvas.clientHeight; // width / height of the painting
-
-  const paperImage = await loadImage(paperUrl);
-  const paper = preparePaper(paperImage);
-  const paperTex = createImageTexture(gl, paper.pixels);
-  const paperMean = paper.mean;
-  const paperStd = paper.lumStd;
-  const paperAspect = paperImage.width / paperImage.height; // width / height
-  const paperMeanLum = 0.299 * paperMean[0] + 0.587 * paperMean[1] + 0.114 * paperMean[2];
-  // How many times the scan repeats across / down the painting, without stretching it.
-  const paperRepeat = () => [1 / tuning.grainSize, paperAspect / aspect / tuning.grainSize];
 
   // Paint layers are addressed in 0..1 coordinates, so resizing never wipes or distorts them.
   const W = PAINT_W;
@@ -651,11 +639,7 @@ export async function createEngine(canvas, { tune = false, onError } = {}) {
     gl.viewport(0, 0, W, H);
     scissorTo(bounds);
     gl.useProgram(program);
-    bindTextures(u, { u_wet: wetRead.tex, u_puddle: puddle.b.tex, u_paper: paperTex, u_calm: calmRead.tex, u_dry: dry.tex });
-    const paperScale = paperRepeat();
-    gl.uniform2f(u.u_paperScale, paperScale[0], paperScale[1]);
-    gl.uniform1f(u.u_paperMeanLum, paperMeanLum);
-    gl.uniform1f(u.u_paperStd, paperStd);
+    bindTextures(u, { u_wet: wetRead.tex, u_puddle: puddle.b.tex, u_calm: calmRead.tex, u_dry: dry.tex });
     // Fibres about 1.5 CSS px across.
     gl.uniform2f(u.u_fiberScale, layoutW / 1.5, layoutW / aspect / 1.5);
     // A step longer than a 60Hz frame (slow phones, finishDrying) reaches further, so paint spreads
@@ -704,20 +688,16 @@ export async function createEngine(canvas, { tune = false, onError } = {}) {
     const { program, uniforms: u } = programs.composite;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.viewport(0, 0, w, h);
-    const paperScale = paperRepeat();
     gl.useProgram(program);
-    bindTextures(u, { u_paper: paperTex, u_dry: dry.tex, u_wet: wetRead.tex, u_tail: tail.tex, u_settled: settled.tex });
+    bindTextures(u, { u_dry: dry.tex, u_wet: wetRead.tex, u_tail: tail.tex, u_settled: settled.tex });
     gl.uniform3f(u.u_view, v.scale, v.x, 1 - v.y);
     gl.uniform1f(u.u_wetDarken, WET_DARKEN);
     gl.uniform1f(u.u_tailCover, tailCover);
-    gl.uniform2f(u.u_paperScale, paperScale[0], paperScale[1]);
-    gl.uniform3fv(u.u_paperMean, paperMean);
-    gl.uniform1f(u.u_grainContrast, tuning.grainContrast);
+    gl.uniform3fv(u.u_paper, PAPER_COLOR);
     gl.uniform1f(u.u_darkPace, tuning.darkPace);
     gl.uniform1f(u.u_granulation, tuning.granulation);
     // Pigment clumps about 2 CSS px across (at no zoom).
     gl.uniform2f(u.u_clumpScale, layoutW / 2, layoutW / aspect / 2);
-    gl.uniform1f(u.u_paperStd, paperStd);
     gl.bindVertexArray(emptyVao);
     drawFullscreen(gl);
   }

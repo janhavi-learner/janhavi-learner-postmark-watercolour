@@ -26,10 +26,6 @@ export async function createTuningPane({ tuning, brush, onClear }) {
   edge.addBinding(tuning, 'edgeStrength', { label: 'strength', min: 0, max: 5, step: 0.05 });
   edge.addBinding(tuning, 'edgeWidth', { label: 'width px', min: 1, max: 40, step: 0.5 });
 
-  const paper = pane.addFolder({ title: 'Paper' });
-  paper.addBinding(tuning, 'grainSize', { label: 'grain size', min: 0.15, max: 1.5, step: 0.01 });
-  paper.addBinding(tuning, 'grainContrast', { label: 'grain depth', min: 0, max: 4, step: 0.05 });
-
   pane.addButton({ title: 'Clear' }).on('click', onClear);
   return pane;
 }

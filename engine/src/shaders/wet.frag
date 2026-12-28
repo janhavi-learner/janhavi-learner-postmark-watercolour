@@ -12,7 +12,7 @@ precision highp float;
 //  1. pigment and water flow between wet neighbours, so colors and values painted
 //     wet-into-wet blend into soft gradients;
 //  2. very wet paint bleeds into the dry paper next to it, carrying some pigment: feathered
-//     edges. The paper's dips and fibres soak it up faster, so the edge comes out irregular.
+//     edges. Some spots of the paper soak it up faster, so the edge comes out irregular.
 //     It stops by itself once the water has spread thin or evaporated below BLEED_ABOVE;
 //  3. water evaporates, damp pixels finish drying;
 //  4. pixels that just dried hand their pigment to the dry layer, with extra pigment
@@ -25,10 +25,6 @@ layout(location = 2) out vec4 outCalm;     // next water-brush mark (r): travels
 
 uniform sampler2D u_wet;
 uniform sampler2D u_puddle;      // blurred puddle: wet pigment around here (rgb), shape (a: ~1 inside, ~0.5 at the edge)
-uniform sampler2D u_paper;       // paper scan, for how absorbent each spot is
-uniform vec2 u_paperScale;       // how many times the scan repeats across the stamp
-uniform float u_paperMeanLum;    // average paper brightness
-uniform float u_paperStd;        // typical brightness spread of the paper
 uniform vec2 u_fiberScale;       // paper fibres across / down the stamp
 uniform ivec2 u_offset;          // neighbour offset in whole pixels; its direction rotates every step
 uniform float u_pigmentFlow;     // 0..0.24, how fast pigment evens out inside wet paint
@@ -59,10 +55,10 @@ const float BLEED_CARRY = 0.7;
 // a bleed) is fully linked, so the puddle tops it up and it dries together with the rest.
 float link(float a, float b) { return (a > DRY_LINE && b > DRY_LINE) ? 1.0 : 0.0; }
 
-// How readily the paper at this spot soaks up water: dips and fibres more, raised tooth less.
+// How readily the paper at this spot soaks up water: it varies a little from spot to spot
+// (fibres and a coarser unevenness), so bled edges come out irregular.
 float absorbency(vec2 uv) {
-  float lum = dot(texture(u_paper, uv * u_paperScale).rgb, vec3(0.299, 0.587, 0.114));
-  float bump = clamp((lum - u_paperMeanLum) / (2.0 * u_paperStd), -1.0, 1.0);
+  float bump = clamp((valueNoise(uv * u_fiberScale * 0.35) - 0.5) * 2.5, -1.0, 1.0);
   float fiber = valueNoise(uv * u_fiberScale) - 0.5;
   return clamp(0.55 - 0.45 * bump + fiber * 0.9, 0.05, 1.0);
 }
