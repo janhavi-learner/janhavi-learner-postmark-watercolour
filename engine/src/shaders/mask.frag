@@ -10,5 +10,5 @@ uniform sampler2D u_wet; // pigment (rgb), wetness state (a): > 1 wet, 0..1 damp
 
 void main() {
   vec4 c = texture(u_wet, v_uv);
-  outColor = vec4(c.rgb * step(1.0, c.a), step(1e-4, c.a));
+  outColor = vec4(c.a > 1.0 ? c.rgb : vec3(0.0), step(1e-4, c.a)); // damp rgb is held rim pigment, not wet paint
 }

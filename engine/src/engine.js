@@ -614,15 +614,15 @@ export async function createEngine(canvas, { tune = false, onError } = {}) {
   // Only runs inside the rectangle that may be wet. finishDrying uses long steps (up to 1/10 s),
   // and `blur: false` reuses the last rim blur to save time.
   let stepCount = 0;
-  let lastBounds = null;
   function wetStep(dt, { blur = true, forceDry = false, area = null } = {}) {
     const bounds = area || wetBounds();
     if (!bounds) {
       // Everything should have dried. Any pixel still holding water (e.g. the drying time was
-      // shortened mid-way) dries now, with its rim, so no paint is ever lost; then both wet
-      // layers are emptied until the next stroke.
+      // shortened mid-way) dries now, with its rim, and any rim pigment still settling settles,
+      // over the whole painting, so no paint is ever lost; then both wet layers are emptied
+      // until the next stroke.
       if (wasWet) {
-        wetStep(dt, { forceDry: true, area: lastBounds });
+        wetStep(dt, { forceDry: true, area: { x: 0, y: 0, w: W, h: H } });
         clearTarget(gl, wetRead);
         clearTarget(gl, wetWrite);
         forgetCalm(); // nothing is wet: the water brush's marks have done their job
@@ -631,7 +631,6 @@ export async function createEngine(canvas, { tune = false, onError } = {}) {
       return;
     }
     wasWet = true;
-    lastBounds = bounds;
     if (blur || !puddle) blurPuddleShape(bounds);
 
     const { program, uniforms: u } = programs.wet;

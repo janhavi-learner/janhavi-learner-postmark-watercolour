@@ -4,8 +4,10 @@ precision highp float;
 //
 // Each pixel's state (alpha) says how wet it is:
 //   > 1      wet: holds water (state - 1) and pigment that can still move
-//   0 .. 1   damp: just dried, pigment already on the dry layer; still counts as part
-//            of the puddle, so neighbours drying a moment later don't draw a rim between them
+//   0 .. 1   damp: just dried, its own pigment already on the dry layer; still counts as part
+//            of the puddle, so neighbours drying a moment later don't draw a rim between them.
+//            Its rgb holds the rim's extra pigment, which settles onto the dry layer bit by
+//            bit as the damp phase goes on: the rim darkens gradually, it doesn't pop in
 //   0        dry paper (never painted, or dry long enough)
 //
 // Per step:
@@ -15,8 +17,9 @@ precision highp float;
 //     edges. Some spots of the paper soak it up faster, so the edge comes out irregular.
 //     It stops by itself once the water has spread thin or evaporated below BLEED_ABOVE;
 //  3. water evaporates, damp pixels finish drying;
-//  4. pixels that just dried hand their pigment to the dry layer, with extra pigment
-//     near the puddle's edge (edge darkening: pigment is carried to the rim as it dries).
+//  4. pixels that just dried hand their pigment to the dry layer; near the puddle's edge they
+//     keep extra pigment back, which darkens the rim over the next few seconds (edge darkening:
+//     pigment is carried to the rim as it dries).
 
 in vec2 v_uv;
 layout(location = 0) out vec4 outWet;      // next state: pigment (rgb), wetness state (a)
@@ -50,6 +53,21 @@ const float BLEED_ABOVE = 0.85;
 const float BLEED_CARRY = 0.7;
 
 // #include noise
+
+// Share of the damp phase over which the rim darkens (the rest of it, nothing changes).
+const float RIM_SETTLED_AT = 0.35;
+
+// How much of the rim's extra pigment is still to settle at damp state s (1 → 0).
+float rimLeft(float s) { return smoothstep(RIM_SETTLED_AT, 1.0, s); }
+
+// A damp pixel moves from state `before` to `after`: some of the rim pigment it holds settles
+// onto the dry layer (all of it once the paint around is dry for good). Returns what stays held.
+vec3 settleRim(vec3 held, float before, float after) {
+  float leftBefore = rimLeft(before);
+  float keep = (u_allDrying > 0.5 || leftBefore <= 0.0) ? 0.0 : rimLeft(after) / leftBefore;
+  outDeposit.rgb += held * (1.0 - keep);
+  return held * keep;
+}
 
 // Two neighbours exchange fully if both are wet. Even a barely-wet pixel (e.g. the fringe of
 // a bleed) is fully linked, so the puddle tops it up and it dries together with the rest.
@@ -142,20 +160,23 @@ void main() {
       calmNext = max(calmNext, calmThere);
     }
     if (bledIn <= 0.0) {
-      // Nothing arrives: damp slowly turns fully dry.
-      outWet = vec4(0.0, 0.0, 0.0, max(c.a - u_dampFade, 0.0));
+      // Nothing arrives: damp slowly turns fully dry, and its rim darkens.
+      float next = max(c.a - u_dampFade, 0.0);
+      outWet = vec4(settleRim(c.rgb, c.a, next), next);
       return;
     }
     // How readily this spot soaks it up (only looked up when something arrives: it's costly).
     float soak = absorbency(v_uv);
-    pigment = pigmentIn * soak;
+    // Rim pigment still held here is wet again: it joins the paint.
+    pigment = c.rgb + pigmentIn * soak;
     state = 1.0 + bledIn * soak - u_evaporate;
     if (state <= DRY_LINE) {
       // Only a trace arrived and it dried at once: keep the trace of pigment, but the paper
       // stays as it was. Marking it damp would make the puddle look wider than its wet part
       // and weaken the rim at the real edge.
-      outWet = vec4(0.0, 0.0, 0.0, max(c.a - u_dampFade, 0.0));
-      outDeposit = vec4(pigment, 1.0);
+      float next = max(c.a - u_dampFade, 0.0);
+      outDeposit = vec4(pigmentIn * soak, 1.0);
+      outWet = vec4(settleRim(c.rgb, c.a, next), next);
       return;
     }
   }
@@ -190,7 +211,9 @@ void main() {
     // Paint the water brush's water reached dries soft: no rim.
     rim *= 1.0 - calmHere;
     vec3 puddlePigment = puddle.rgb / max(puddle.a, 0.05);
-    outWet = vec4(0.0, 0.0, 0.0, 1.0); // start of the damp phase
-    outDeposit = vec4(pigment + u_edgeStrength * rim * puddlePigment, 1.0);
+    // Its own pigment settles now; the rim's extra pigment is held and settles during the damp phase.
+    vec3 rimPigment = u_edgeStrength * rim * puddlePigment;
+    outDeposit = vec4(pigment, 1.0);
+    outWet = vec4(settleRim(rimPigment, 1.0, 1.0), 1.0); // start of the damp phase
   }
 }

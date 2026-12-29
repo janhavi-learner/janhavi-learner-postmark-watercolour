@@ -39,6 +39,8 @@ void main() {
 
   vec3 dry = texture(u_dry, puv).rgb;
   vec4 wet = texture(u_wet, puv);
+  // Damp paper's rgb is rim pigment still settling: it shows as it reaches the dry layer.
+  if (wet.a <= 1.0) wet.rgb = vec3(0.0);
   vec4 tail = texture(u_tail, puv);
   vec4 settledStroke = texture(u_settled, puv);
   vec3 stroke = max(tail.rgb - settledStroke.rgb, 0.0);
