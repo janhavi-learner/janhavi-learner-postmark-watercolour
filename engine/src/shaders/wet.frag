@@ -178,7 +178,15 @@ void main() {
     // bled water and dries straight away keeps only the trace of pigment it received.
     vec4 puddle = texture(u_puddle, v_uv);
     float wasWet = c.a > 1.0 ? 1.0 : 0.0; // just-dried (damp) pixels sit at exactly 1.0: not wet
-    float rim = pow(clamp((1.0 - puddle.a) * 2.0, 0.0, 1.0), 2.5) * wasWet * max(puddleDrying(p, size), u_allDrying);
+    // A real rim is never an even outline: along the edge it comes and goes, here a dark seam,
+    // there a soft wide shadow, there almost nothing. Blobs (about 20 and 50 CSS px across)
+    // set how strong and how wide it is at each spot; paper fibres break up its inner side.
+    float along = valueNoise(v_uv * u_fiberScale * 0.075) * 0.6 + valueNoise(v_uv * u_fiberScale * 0.03) * 0.4;
+    float strength = mix(0.08, 1.45, smoothstep(0.25, 0.75, along));
+    float sharpness = mix(4.5, 1.6, valueNoise(v_uv * u_fiberScale * 0.045 + 17.0));
+    float edgeness = clamp((1.0 - puddle.a) * 2.0, 0.0, 1.0);
+    edgeness *= 0.7 + 0.6 * valueNoise(v_uv * u_fiberScale * 0.5); // fibre-scale breakup, mostly felt inside the rim
+    float rim = pow(clamp(edgeness, 0.0, 1.0), sharpness) * strength * wasWet * max(puddleDrying(p, size), u_allDrying);
     // Paint the water brush's water reached dries soft: no rim.
     rim *= 1.0 - calmHere;
     vec3 puddlePigment = puddle.rgb / max(puddle.a, 0.05);
